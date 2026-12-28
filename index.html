@@ -4,7 +4,7 @@ nav{display:flex;background:#1b1b1b;overflow-x:auto;flex:none}nav button{flex:1 
 main{flex:1;position:relative;min-height:0}main>*{position:absolute;inset:0;width:100%;height:100%;display:none}main>.on{display:block}
 textarea{background:#1c1d1f;color:#e6e6e6;border:0;outline:0;padding:8px;font:14px/1.5 monospace;direction:ltr;white-space:pre;resize:none}iframe{border:0;background:#000}#log{overflow:auto;direction:ltr;padding:8px;font:13px monospace}#log:empty::before{content:"مفيش أخطاء في آخر تشغيل";color:#666}#log p{padding:6px;border-bottom:1px solid #222;white-space:pre-wrap}.e{color:#ff6b6b}
 #menu{position:fixed;top:0;bottom:0;right:0;width:72%;max-width:320px;background:#181818;overflow:auto;display:none;z-index:2}#menu button{display:block;width:100%;padding:13px 20px;background:none;border:0;color:#ddd;text-align:left;font:15px monospace}#menu hr{border:0;height:18px}
-dialog{margin:auto;background:#222;color:#eee;border:0;border-radius:12px;padding:16px;width:90%;max-width:360px;direction:rtl}dialog input,dialog select,dialog button{width:100%;margin:5px 0;padding:10px;border-radius:8px;border:1px solid #444;background:#111;color:#eee}</style></head><body>
+dialog{margin:auto;background:#222;color:#eee;border:0;border-radius:12px;padding:16px;width:90%;max-width:360px;direction:rtl}dialog input,dialog select,dialog button{width:100%;margin:5px 0;padding:10px;border-radius:8px;border:1px solid #444;background:#111;color:#eee}.help{max-height:70vh;overflow:auto;line-height:1.7}.help h2{font-size:20px;margin:0 0 10px}.help h3{font-size:16px;color:#7dd3fc;margin:14px 0 4px}.help p,.help li{font-size:14px;color:#ddd}.help ul{padding-right:20px}.help code{direction:ltr;unicode-bidi:embed;color:#9fe870}</style></head><body>
 <nav></nav><main></main><div id="menu"></div><dialog></dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
@@ -50,35 +50,114 @@ if(id===runId)frame.srcdoc=page(true)}
 addEventListener('message',e=>{if(e.source!==frame.contentWindow)return;const d=e.data;if(d.store){P.store=d.store;persist()}else report(d.lang,d.line,d.msg,d.err)});
 const dlg=$('dialog');
 function ask(html){dlg.innerHTML=`<form method="dialog">${html}<button value="ok">تمام</button><button value="">إلغاء</button></form>`;dlg.returnValue='';dlg.showModal();return new Promise(r=>dlg.onclose=()=>r(dlg.returnValue==='ok'&&Object.fromEntries([...dlg.querySelectorAll('[name]')].map(i=>[i.name,i.type==='file'?i.files[0]:i.value]))))}
+function info(html){dlg.innerHTML=`<section class="help">${html}<form method="dialog"><button>إغلاق</button></form></section>`;dlg.showModal()}
 const down=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt()};`);
 const save=()=>{db.list[P.name]=structuredClone(P);persist()};
 async function icon(o){const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');x.fillStyle=o.color;x.fillRect(0,0,512,512);if(o.img){const i=await createImageBitmap(o.img);x.drawImage(i,0,0,512,512)}else{x.fillStyle='#fff';x.font='260px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(o.letter||'A',256,270)}return new Promise(r=>c.toBlob(r))}
-async function build(){if(!window.JSZip)return alert('محتاج إنترنت عشان تجهز الملفات');log.textContent='';nav.children[7].style.color='';check();try{new Function(P.js)}catch(e){report('JS',0,e.message)}if(nav.children[7].style.color){show(7);if(!confirm('فيه أخطاء في تبويب الأخطاء. تكمل؟'))return}if(P.rust.trim()&&!P.rustOut&&!confirm('Rust لسه ماشتغلش، ناتجه مش هيدخل في التطبيق. تكمل؟'))return;const a=await ask('<p>عاوز إيه؟</p><select name="t"><option value="apk">APK</option><option value="aab">AAB</option><option value="web">ملفات GitHub</option></select>');if(!a)return;let o={},extra='';
+async function apkIcon(o){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle=o.color;x.fillRect(0,0,256,256);if(o.img){const i=await createImageBitmap(o.img);x.drawImage(i,0,0,256,256)}else{x.fillStyle='#fff';x.font='130px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(o.letter||'A',128,136)}return new Promise(r=>c.toBlob(r,'image/jpeg',.72))}
+async function build(){const a=await ask('<p>عاوز تصدّر إيه؟</p><select name="t"><option value="apk">APK جاهز للتنزيل</option><option value="aab">AAB كمشروع GitHub</option><option value="web">ملفات GitHub للموقع</option><option value="zip">ملف ZIP للأكواد والمشروع</option></select>');if(!a)return;if(a.t==='zip'){if(!window.JSZip)return alert('محتاج إنترنت عشان تجهز ملف ZIP');save();const z=new JSZip(),paths={html:'src/index.html',css:'src/style.css',js:'src/main.js',rust:'src/main.rs',xml:'src/data.xml',sql:'src/queries.sql',py:'src/main.py'};z.file('project.json',JSON.stringify(P,null,2));for(const k of L)if(P[k]?.trim())z.file(paths[k],P[k]);z.file('README.md',`# ${P.name}\n\nZIP exported from VortexCoding Studio. Import this archive in the studio to restore the project and code tabs.`);const file=(P.name||'project').replace(/[\\/:*?"<>|]/g,'-');down(await z.generateAsync({type:'blob'}),file+'-project.zip');alert('تم تنزيل ZIP ويحتوي ملفات الأكواد ونسخة المشروع. يمكنك استيراده من Import.');return}if(a.t==='apk'){const h={};if(db.key)h['x-access-key']=db.key;try{const r=await fetch('/api/build/status',{headers:h}),s=await r.json();if(!r.ok||!s.ready)throw Error(s.message||'خدمة APK غير جاهزة');}catch(e){info(`<h2>خدمة APK غير جاهزة</h2><p class="build-error"></p>`);$('.build-error').textContent=e.message;return}}log.textContent='';nav.children[7].style.color='';check();try{new Function(P.js)}catch(e){report('JS',0,e.message)}if(nav.children[7].style.color){show(7);if(!confirm('فيه أخطاء في تبويب الأخطاء. تكمل؟'))return}if(P.rust.trim()&&!P.rustOut&&!confirm('Rust لسه ماشتغلش، ناتجه مش هيدخل في التطبيق. تكمل؟'))return;let o={},extra='';
 if(a.t!=='web'){o=await ask(`<input name="app" value="${esc(P.name)}" placeholder="اسم التطبيق"><input name="id" value="com.example.myapp" placeholder="معرف التطبيق"><p>الأيقونة: حرف ولون أو صورة</p><input name="letter" value="A" maxlength="2"><input name="color" type="color" value="#0a84ff"><input name="img" type="file" accept="image/*"><p>شاشة الدخول: نص ولون (فاضي = بدون)</p><input name="splash"><input name="bg" type="color" value="#000000">`);if(!o)return;if(!/^[a-z]\w*(\.[a-z]\w*)+$/i.test(o.id))return alert('المعرف لازم يكون زي com.name.app');
 if(o.splash)extra+=`<div id="sp" style="position:fixed;inset:0;z-index:999;display:grid;place-items:center;font-size:32px;color:#fff;text-shadow:0 0 6px #000;background:${o.bg}">${esc(o.splash)}</div><script>setTimeout(()=>sp.remove(),1800)<\/script>`}
 const d=await ask('<p>أيقونة تبرع؟ سيبها فاضية لو مش عاوز</p><input name="to" placeholder="رابط أو رقم محفظة بتاعك">');if(!d)return;
 if(d.to){const u=/^https:\/\//.test(d.to),v=esc(d.to);extra+=u?`<a href="${v}" style="position:fixed;bottom:14px;left:14px;font-size:28px;z-index:99;text-decoration:none">💝</a>`:`<button data-n="${v}" onclick="alert('للتبرع: '+this.dataset.n)" style="position:fixed;bottom:14px;left:14px;font-size:24px;z-index:99">💝</button>`}
-save();const z=new JSZip(),site=page(false,extra),file=(P.name||'project').replace(/[\\/:*?"<>|]/g,'-');
-if(a.t==='web'){z.file('index.html',site);z.file('README.md','# '+P.name)}else{const task=a.t==='apk'?'assembleDebug':'bundleRelease';
+save();const site=page(false,extra),file=(o.app||P.name||'project').replace(/[\\/:*?"<>|]/g,'-');
+if(a.t==='apk'){
+if(!window.JSZip)return alert('محتاج إنترنت عشان تستقبل ملف APK بعد البناء');
+const image=await apkIcon(o);if(!image)return alert('تعذر إنشاء أيقونة التطبيق');
+const iconData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(image)});
+const payload={name:o.app.trim()||P.name||'Vortexcoding',applicationId:o.id,site,icon:iconData,iconType:'image/jpeg'};
+if(new TextEncoder().encode(JSON.stringify(payload)).length>48000)return alert('المشروع كبير جدًا للإرسال إلى خدمة البناء. قلّل حجم الكود وحاول مرة أخرى.');
+info('<h2>جاري تجهيز APK</h2><p id="build-status">يتم إرسال مشروعك بأمان إلى خدمة البناء...</p>');
+const headers={'Content-Type':'application/json'};if(db.key)headers['x-access-key']=db.key;
+try{
+const started=await fetch('/api/build',{method:'POST',headers,body:JSON.stringify(payload)}),startData=await started.json();
+if(!started.ok)throw Error(startData.message||'تعذر بدء بناء التطبيق');
+for(let attempt=0;attempt<180;attempt++){
+await new Promise(resolve=>setTimeout(resolve,5000));
+const response=await fetch('/api/build/'+encodeURIComponent(startData.id),{headers});
+if(!response.ok){const error=await response.json();throw Error(error.message||'تعذر متابعة بناء التطبيق')}
+if(response.headers.get('Content-Type')?.includes('application/zip')){
+const archive=await JSZip.loadAsync(await response.blob()),path=Object.keys(archive.files).find(name=>name.toLowerCase().endsWith('.apk'));
+if(!path)throw Error('انتهى البناء لكن ملف APK غير موجود في المخرجات');
+down(new Blob([await archive.files[path].async('uint8array')],{type:'application/vnd.android.package-archive'}),file+'.apk');
+info('<h2>تم تجهيز APK</h2><p>بدأ تنزيل ملف التطبيق. افتح الملف على هاتف Android لتثبيته.</p>');
+return
+}
+const status=await response.json();
+if(status.status==='failed')throw Error(status.message+(status.details?' '+status.details:''));
+const indicator=$('#build-status');if(indicator)indicator.textContent=status.status==='queued'?'طلبك في قائمة البناء...':'جاري بناء التطبيق، قد يستغرق ذلك عدة دقائق...'
+}
+throw Error('استغرق البناء وقتًا أطول من المتوقع. حاول متابعة الطلب لاحقًا أو تحقق من خدمة البناء.')
+}catch(error){info(`<h2>تعذر إنشاء APK</h2><p class="build-error"></p>`);$('.build-error').textContent=error.message}
+return
+}
+if(!window.JSZip)return alert('محتاج إنترنت عشان تجهز الملفات');
+const z=new JSZip();
+if(a.t==='web'){z.file('index.html',site);z.file('README.md',`# ${P.name}\n\nارفع الملفين إلى مستودع GitHub، ثم من **Settings > Pages** اختر **Deploy from a branch** وحدد فرع المستودع ومجلد \`/(root)\`. يمكنك أيضًا فتح \`index.html\` مباشرة.`)}
+else{const task='bundleRelease',output='app/build/outputs/bundle/release/*.aab',label=esc(o.app.trim()||'Vortexcoding');
 z.file('settings.gradle',"pluginManagement{repositories{google();mavenCentral();gradlePluginPortal()}}\ndependencyResolutionManagement{repositories{google();mavenCentral()}}\ninclude ':app'\n");
+z.file('gradle.properties','org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\n');
 z.file('app/build.gradle',`plugins{id 'com.android.application' version '8.5.2'}\nandroid{\n namespace 'app.studio'\n compileSdk 34\n defaultConfig{\n  applicationId '${o.id}'\n  minSdk 24\n  targetSdk 34\n  versionCode 1\n  versionName '1.0'\n }\n}\n`);
-z.file('app/src/main/AndroidManifest.xml',`<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.INTERNET"/><application android:label="${esc(o.app.replace(/['"@?\\]/g,'')||'Vortexcoding')}" android:icon="@drawable/icon" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"><activity android:name="app.studio.Main" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>`);
+z.file('app/src/main/AndroidManifest.xml',`<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.INTERNET"/><application android:label="${label}" android:icon="@drawable/icon" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"><activity android:name="app.studio.Main" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>`);
 z.file('app/src/main/java/app/studio/Main.java',`package app.studio;
 import android.app.Activity;import android.os.Bundle;import android.webkit.*;import android.content.Intent;
 public class Main extends Activity{protected void onCreate(Bundle b){super.onCreate(b);WebView w=new WebView(this);w.getSettings().setJavaScriptEnabled(true);w.getSettings().setDomStorageEnabled(true);w.setWebChromeClient(new WebChromeClient());w.setWebViewClient(new WebViewClient(){public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(!r.getUrl().toString().startsWith("http"))return false;startActivity(new Intent(Intent.ACTION_VIEW,r.getUrl()));return true;}});setContentView(w);w.loadUrl("file:///android_asset/index.html");}}`);
 z.file('app/src/main/assets/index.html',site);z.file('app/src/main/res/drawable/icon.png',await icon(o));
-z.file('.github/workflows/build.yml',`name: build\non: [push, workflow_dispatch]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-java@v4\n        with: {distribution: temurin, java-version: 17}\n      - uses: gradle/actions/setup-gradle@v4\n        with: {gradle-version: '8.7'}\n      - run: gradle ${task}\n      - uses: actions/upload-artifact@v4\n        with: {name: ${a.t}, path: app/build/outputs/**/*.${a.t}}\n`)}
+z.file('README.md',`# ${P.name}\n\n## إنشاء وتنزيل ${a.t.toUpperCase()}\n\n1. ارفع محتويات هذا المجلد إلى مستودع GitHub (وليس ملف ZIP نفسه).\n2. افتح تبويب **Actions** وشغّل سير العمل **build**، أو ادفع commit جديدًا.\n3. افتح تشغيل سير العمل الناجح ونزّل artifact باسم **${a.t}** من قسم **Artifacts**.\n\n${a.t==='apk'?'ملف APK الناتج نسخة Debug قابلة للتثبيت.':'ملف AAB الناتج غير موقّع؛ يلزم توقيعه قبل رفعه إلى Google Play.'}\n`);
+z.file('.github/workflows/build.yml',`name: build\non: [push, workflow_dispatch]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-java@v4\n        with: {distribution: temurin, java-version: 17}\n      - uses: gradle/actions/setup-gradle@v4\n        with: {gradle-version: '8.7'}\n      - run: gradle ${task}\n      - uses: actions/upload-artifact@v4\n        with:\n          name: ${a.t}\n          path: ${output}\n          if-no-files-found: error\n`)}
 down(await z.generateAsync({type:'blob'}),file+'-'+a.t+'.zip');
-alert(a.t==='web'?'ارفع الملفات على GitHub':'ارفع محتوى الملف على GitHub، وبعدين Actions ونزّل '+a.t.toUpperCase()+(a.t==='aab'?' (محتاج توقيع قبل Google Play)':''))}
-async function importFile(f){try{const d=JSON.parse(await f.text());if(!L.every(k=>typeof d?.[k]==='string'))throw 0;save();const base=String(d.name||'مشروع مستورد');let n=base,i=2;while(db.list[n])n=base+' '+i++;P={...blank(),...Object.fromEntries(L.map(k=>[k,d[k]])),name:n,store:d.store&&typeof d.store==='object'?d.store:{}};load();save();show(0)}catch{alert('ملف المشروع مش صالح')}}
+if(a.t==='web')alert('جهزت ملفات الموقع. ارفعها إلى GitHub Pages عند رغبتك.');
+else alert('تم تنزيل ملفات مشروع AAB. ارفع محتويات ZIP إلى مستودع GitHub لتشغيل Actions وتنزيل AAB غير الموقّع.')}
+function applyProject(d){if(!L.every(k=>typeof d?.[k]==='string'))throw Error('ملف المشروع JSON غير صالح');save();const base=String(d.name||'مشروع مستورد');let n=base,i=2;while(db.list[n])n=base+' '+i++;P={...blank(),...Object.fromEntries(L.map(k=>[k,d[k]])),name:n,store:d.store&&typeof d.store==='object'?d.store:{}};load();save();show(0)}
+const codeTypes={html:'html',htm:'html',css:'css',js:'js',mjs:'js',cjs:'js',rs:'rust',xml:'xml',sql:'sql',py:'py'};
+function fileLanguage(name){const ext=name.split('.').pop()?.toLowerCase();return codeTypes[ext]||null}
+function separator(lang,name){const path=name.replace(/\*\//g,'* /').replace(/[\r\n]/g,' ');return lang==='html'||lang==='xml'?`<!-- ${path} -->`:lang==='css'||lang==='js'?`/* ${path} */`:lang==='rust'?`// ${path}`:lang==='sql'?`-- ${path} --`:`# ${path}`}
+async function importProjects(selected){
+const files=[...selected];if(!files.length)return;
+try{
+if(files.length===1&&/\.json$/i.test(files[0].name)){applyProject(JSON.parse(await files[0].text()));return}
+if(!window.JSZip&&files.some(f=>/\.zip$/i.test(f.name)))throw Error('فك ZIP يحتاج اتصال إنترنت لتحميل المكتبة.');
+const collected=Object.fromEntries(L.map(k=>[k,[]]));let projectLoaded=false,uncompressed=0;
+for(const file of files){
+if(file.size>10*1024*1024)throw Error(`الملف ${file.name} أكبر من الحد المسموح (10 ميجابايت).`);
+if(/\.zip$/i.test(file.name)){
+const zip=await JSZip.loadAsync(file),entries=Object.values(zip.files).filter(entry=>!entry.dir);
+if(entries.length>200)throw Error('ملف ZIP يحتوي ملفات كثيرة جدًا (الحد 200).');
+const projectEntry=entries.find(entry=>entry.name.replace(/\\/g,'/').split('/').pop()==='project.json');
+if(projectEntry&&!projectLoaded){const size=projectEntry._data?.uncompressedSize||0;if(size>2*1024*1024)throw Error('ملف المشروع داخل ZIP كبير جدًا.');applyProject(JSON.parse(await projectEntry.async('string')));projectLoaded=true}
+for(const entry of entries){const path=entry.name.replace(/\\/g,'/');if(path.split('/').some(part=>['.git','node_modules','.DS_Store'].includes(part)))continue;
+const guess=fileLanguage(path);if(!guess)continue;
+const size=entry._data?.uncompressedSize||0;if(size>2*1024*1024||uncompressed+size>2*1024*1024)throw Error('مجموع ملفات الأكواد بعد فك ZIP يتجاوز 2 ميجابايت.');const text=await entry.async('string');uncompressed+=new TextEncoder().encode(text).length;if(uncompressed>2*1024*1024)throw Error('مجموع ملفات الأكواد بعد فك ZIP يتجاوز 2 ميجابايت.');collected[guess].push([path,text])}
+}else if(/\.json$/i.test(file.name)){applyProject(JSON.parse(await file.text()));projectLoaded=true}
+else{const lang=fileLanguage(file.name);if(!lang)continue;if(file.size>2*1024*1024||uncompressed+file.size>2*1024*1024)throw Error('مجموع ملفات الأكواد يتجاوز 2 ميجابايت.');collected[lang].push([file.name,await file.text()]);uncompressed+=file.size}
+}
+let imported=0;for(const lang of L){const parts=collected[lang];if(parts.length){P[lang]=parts.length===1?parts[0][1]:parts.map(([name,text])=>`${separator(lang,name)}\n${text}`).join('\n\n');if(lang==='rust')P.rustOut='';imported+=parts.length}}
+if(imported){load();save();show(0)}
+if(!imported&&!projectLoaded)throw Error('لم أجد ملفات JSON أو ملفات أكواد مدعومة. الامتدادات: HTML, CSS, JS, RS, XML, SQL, PY.');
+alert(imported?`تم استيراد المشروع. تم تحميل ${imported} ملف كود في تبويبات اللغات.`:'تم استيراد المشروع وملء تبويباته.')
+}catch(error){info(`<h2>تعذر استيراد الملفات</h2><p class="import-error"></p>`);$('.import-error').textContent=error.message}
+}
+function importFiles(){const picker=document.createElement('input');picker.type='file';picker.accept='.zip,.json,.html,.htm,.css,.js,.mjs,.cjs,.rs,.xml,.sql,.py';picker.multiple=true;picker.onchange=()=>{const files=picker.files;picker.remove();if(files?.length)importProjects(files)};picker.oncancel=()=>picker.remove();picker.click()}
 const acts={New:async()=>{const a=await ask('<input name="n" placeholder="اسم المشروع">');if(a){save();let n=a.n||'مشروع',i=2;const base=n;while(db.list[n])n=base+' '+i++;P={...blank(),name:n};load();show(0)}},Save:()=>{save();alert('اتحفظ')},
 'Save As':async()=>{const a=await ask(`<input name="n" value="${esc(P.name)}">`);if(a&&a.n&&(!db.list[a.n]||confirm('فيه مشروع بنفس الاسم، تستبدله؟'))){P.name=a.n;save()}},
 Open:async()=>{const a=await ask('<p>المشاريع</p><select name="n">'+Object.keys(db.list).map(n=>`<option>${esc(n)}</option>`).join('')+'</select><select name="do"><option value="o">فتح</option><option value="d">مسح</option><option value="i">استيراد ملف مشروع (json)</option></select><input name="file" type="file" accept=".json">');if(!a)return;if(a.do==='i')return importFile(a.file);if(!db.list[a.n])return;if(a.do==='d'){if(confirm('تمسح '+a.n+'؟'))delete db.list[a.n];persist()}else{save();P=structuredClone(db.list[a.n]);load();show(0)}},
 Copy:()=>L[tab]&&navigator.clipboard.writeText(eds[L[tab]].value),Paste:async()=>{const e=eds[L[tab]];if(!e)return;try{e.setRangeText(await navigator.clipboard.readText(),e.selectionStart,e.selectionEnd,'end');e.oninput()}catch{alert('المتصفح منع اللصق، الصق بالضغط المطول')}},
 Settings:async()=>{const a=await ask('<p>ACCESS_KEY لتشغيل Rust (لو عاملها)</p><input name="k" type="password">');if(a){db.key=a.k;persist()}},
-Help:()=>alert('SQL: استخدم sql("...") من JavaScript\nXML: المتغير xml\nRust و Python: الناتج بيظهر في الموقع (أو جوه عنصر id="rust" و id="py")\nPython: from js import document'),
-Import:build,Export:()=>down(new Blob([JSON.stringify(P)]),P.name+'.json'),'Download Code':()=>down(new Blob([page(false)],{type:'text/html'}),'index.html')};
+Help:()=>info(`<h2>دليل VortexCoding Studio</h2>
+<p>اكتب كودك في تبويب اللغة، ثم انتقل إلى تبويب التشغيل لعرض النتيجة. التبويبات تتحرك أفقيًا إذا لم تظهر كلها على الشاشة.</p>
+<h3>التبويبات واللغات</h3><ul>
+<li><b>HTML:</b> محتوى الصفحة وعناصرها.</li><li><b>CSS:</b> تنسيق الصفحة وألوانها.</li>
+<li><b>JS:</b> JavaScript للتفاعل مع الصفحة.</li><li><b>RS:</b> تشغيل كود Rust عبر خدمة الإنترنت.</li>
+<li><b>XML:</b> كتابة بيانات XML والتحقق من صحتها.</li><li><b>SQL:</b> تنفيذ أوامر SQL داخل قاعدة بيانات مؤقتة.</li>
+<li><b>PY:</b> تشغيل Python في المتصفح؛ قد يحتاج تنزيل Pyodide أول مرة.</li>
+</ul>
+<h3>تشغيل الكود والأخطاء</h3><p>اضغط أيقونة الهاتف لعرض الصفحة وتشغيل JavaScript. تبويبا Rust وPython وخدمات SQL يحتاج بعضها اتصالًا بالإنترنت. افتح تبويب <code>&gt;_</code> لقراءة أخطاء HTML وCSS وJavaScript وغيرها. اضغط على تبويب التشغيل مجددًا لإعادة التشغيل.</p>
+<h3>حفظ المشاريع واستيرادها</h3><ul><li><b>Save:</b> حفظ المشروع الحالي في تخزين المتصفح.</li><li><b>New:</b> إنشاء مشروع جديد.</li><li><b>Save As:</b> حفظ نسخة باسم آخر.</li><li><b>Open:</b> فتح مشروع محفوظ، أو استيراد نسخة JSON، أو حذف مشروع.</li><li><b>Import:</b> فتح ملفات ZIP أو JSON أو ملفات الكود مثل HTML وCSS وJavaScript وRust وXML وSQL وPython. يستخرج ZIP الملفات تلقائيًا ويضع كل نوع في تبويبه. إذا احتوى ZIP عدة ملفات من اللغة نفسها، يجمعها مع فواصل تعرض أسماء الملفات.</li><li><b>Export:</b> تنزيل APK جاهز أو ملفات AAB/GitHub أو ZIP للمشروع والأكواد.</li></ul><p>الحفظ التلقائي محلي في هذا المتصفح؛ امسح بيانات الموقع أو استخدم جهازًا آخر فقط بعد تصدير نسخة ZIP احتياطية للاحتفاظ بعملك.</p>
+<h3>تنزيل الكود</h3><p><b>Download Code</b> ينزّل صفحة HTML لمعاينة مشروعك. قد تحتاج بعض المكتبات واللغات إلى الإنترنت حتى تعمل.</p>
+<h3>تنزيل APK جاهز</h3><p>اختر <b>APK جاهز للتنزيل</b>، واكتب اسم التطبيق ومعرّفه، ثم انتظر البناء. عند اكتماله يبدأ تنزيل ملف <code>.apk</code> مباشرةً؛ لا ترفع ملفات مشروعك إلى GitHub بنفسك. يرسل الموقع الكود تلقائيًا إلى مستودع بناء خاص يملكه مشغّل الموقع، ويحتاج مالك الموقع إلى إعداد هذا المستودع وربط GitHub Actions بـ Cloudflare مرة واحدة. قد يستغرق البناء عدة دقائق، ويحتاج اتصال إنترنت.</p><p>افتح APK الذي نزلته واضغط تثبيت. قد يطلب Android السماح بالتثبيت من المتصفح أو مدير الملفات. هذه نسخة Debug موقّعة تلقائيًا بمفتاح مؤقت، وليست إصدارًا تجاريًا لـ Google Play. أزل النسخة القديمة قبل تثبيت APK جديد إذا رفض Android التحديث.</p><h3>خيارات التصدير الأخرى</h3><p><b>AAB كمشروع GitHub</b> يجهّز ملفات بناء خارجية، و<b>ملفات موقع الويب</b> تنزّل صفحة المشروع فقط.</p>
+<h3>اختصارات القائمة</h3><p><b>Copy / Paste</b> لنسخ ولصق النص في محرر اللغة المحدد. <b>Settings</b> لإعداد مفتاح خدمة تشغيل Rust إذا كان لديك واحد.</p>`),
+Import:importFiles,Export:build,'Download Code':()=>down(new Blob([page(false)],{type:'text/html'}),'index.html')};
 Object.entries(acts).forEach(([n,f])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{$('#menu').style.display='none';f()};$('#menu').append(b);if(['Open','Paste','Help'].includes(n))$('#menu').append(document.createElement('hr'))});
 load();show(0);
 </script></body></html>

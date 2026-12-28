@@ -1,5 +1,4 @@
-// Cloudflare Pages Function: /api/runtimes and /api/execute
-// Engine: your own Piston (PISTON_BASE_URL) or, if it is not set, the free public Wandbox.
+// Cloudflare Pages Function: code execution and private GitHub Actions APK builds.
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
 const ALLOWED=new Set(['c++','c','java','rust','go','csharp','php','ruby','kotlin','swift','bash','typescript','lua','rscript','dart']);
 const WANDBOX='https://wandbox.org/api/';
@@ -188,8 +187,100 @@ async function addConfiguredRuntimes(response,env){
   return json(runtimes);
 }
 
+const githubApi=(path,token,init={})=>fetch('https://api.github.com'+path,{
+  ...init,
+  headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28','User-Agent':'VortexCoding-Studio',...(init.headers||{})},
+  signal:AbortSignal.timeout(10000)
+});
+const buildError=(message,status=502)=>json({message},status);
+async function readLimited(request,maxBytes){
+  const declared=Number(request.headers.get('content-length'));
+  if(Number.isFinite(declared)&&declared>maxBytes)return null;
+  const reader=request.body?.getReader();if(!reader)return '';
+  const chunks=[];let length=0;
+  for(;;){
+    const {done,value}=await reader.read();if(done)break;
+    length+=value.byteLength;
+    if(length>maxBytes){await reader.cancel();return null}
+    chunks.push(value);
+  }
+  const bytes=new Uint8Array(length);let offset=0;
+  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
+  return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+}
+function buildConfig(env){
+  const token=env.BUILD_GITHUB_TOKEN,repo=env.BUILD_GITHUB_REPOSITORY,workflow=env.BUILD_GITHUB_WORKFLOW||'build-android.yml',ref=env.BUILD_GITHUB_REF||'main';
+  if(!token||!repo)return{error:'خدمة بناء APK غير مهيأة بعد. يجب إعداد مستودع بناء خاص وربطه بخدمة الموقع.'};
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!/^[\w./-]+\.ya?ml$/.test(workflow)||!/^[\w./-]+$/.test(ref))return{error:'إعدادات خدمة بناء APK غير صالحة.'};
+  return{token,repo,workflow,ref};
+}
+async function buildRequest(request,env,params){
+  const cfg=buildConfig(env);if(cfg.error)return buildError(cfg.error,503);
+  const api=`/repos/${cfg.repo}`;
+  if(params.length===2&&params[0]==='build'&&params[1]==='status'&&request.method==='GET'){
+    try{
+      const repoResponse=await githubApi(api,cfg.token);
+      if(!repoResponse.ok)return buildError('تعذر الوصول إلى مستودع البناء الخاص. تحقق من إعدادات خدمة البناء وصلاحيات المفتاح.',503);
+      if((await repoResponse.json()).private!==true)return buildError('يجب أن يكون مستودع البناء خاصًا لحماية كود مشاريعك.',503);
+      const workflowResponse=await githubApi(`${api}/actions/workflows/${encodeURIComponent(cfg.workflow)}`,cfg.token);
+      if(!workflowResponse.ok)return buildError('ملف إعداد بناء APK غير موجود في مستودع البناء الخاص.',503);
+      return json({ready:true});
+    }catch(error){return buildError('فشل الاتصال بخدمة بناء APK: '+error.message,502)}
+  }
+  if(params.length===1&&params[0]==='build'&&request.method==='POST'){
+    let raw;try{raw=await readLimited(request,50000)}catch{return buildError('بيانات المشروع يجب أن تكون نصًا صالحًا بترميز UTF-8.',400)}
+    if(raw===null)return buildError('المشروع كبير جدًا لإرساله إلى خدمة البناء. قلّل حجم الكود وحاول مرة أخرى.',413);
+    let data;try{data=JSON.parse(raw)}catch{return buildError('بيانات المشروع غير صالحة.',400)}
+    if(!data||typeof data.name!=='string'||typeof data.applicationId!=='string'||typeof data.site!=='string'||typeof data.icon!=='string'||data.iconType!=='image/jpeg')return buildError('بيانات المشروع المطلوبة غير مكتملة.',400);
+    if(data.name.length>80||data.site.length>40000||data.icon.length>64000||!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(data.applicationId))return buildError('حجم المشروع أو معرّف التطبيق غير صالح.',413);
+    try{
+      const repoResponse=await githubApi(api,cfg.token);
+      if(!repoResponse.ok)return buildError('تعذر الوصول إلى مستودع البناء الخاص. تحقق من إعدادات خدمة البناء وصلاحيات المفتاح.',503);
+      const repoInfo=await repoResponse.json();
+      if(repoInfo.private!==true)return buildError('يجب أن يكون مستودع البناء خاصًا لحماية كود مشاريعك.',503);
+      const id=crypto.randomUUID();
+      const response=await githubApi(`${api}/actions/workflows/${encodeURIComponent(cfg.workflow)}/dispatches`,cfg.token,{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({ref:cfg.ref,inputs:{build_id:id,project_json:JSON.stringify(data)}})
+      });
+      if(!response.ok)return buildError('تعذر بدء البناء على GitHub Actions. تأكد من وجود workflow وصلاحية Actions للمفتاح.',502);
+      return json({id});
+    }catch(error){return buildError('فشل الاتصال بخدمة بناء APK: '+error.message,502)}
+  }
+  if(params.length===2&&params[0]==='build'&&request.method==='GET'&&/^[0-9a-f-]{36}$/i.test(params[1])){
+    try{
+      const runsResponse=await githubApi(`${api}/actions/workflows/${encodeURIComponent(cfg.workflow)}/runs?event=workflow_dispatch&per_page=100`,cfg.token);
+      if(!runsResponse.ok)return buildError('تعذر الاستعلام عن حالة بناء APK.',502);
+      const runs=(await runsResponse.json()).workflow_runs||[];
+      const run=runs.find(item=>item.display_title===`APK build ${params[1]}`);
+      if(!run)return json({status:'queued'});
+      if(run.status!=='completed')return json({status:run.status==='queued'?'queued':'building'});
+      if(run.conclusion!=='success')return json({status:'failed',message:'فشل بناء APK. افتح سجل البناء للتحقق من الخطأ.',details:run.html_url},200);
+      const artifactsResponse=await githubApi(`${api}/actions/runs/${run.id}/artifacts`,cfg.token);
+      if(!artifactsResponse.ok)return buildError('اكتمل البناء لكن تعذر تنزيل ملف APK.',502);
+      const artifacts=(await artifactsResponse.json()).artifacts||[];
+      const artifact=artifacts.find(item=>item.name===`apk-${params[1]}`&&!item.expired);
+      if(!artifact)return buildError('انتهى البناء لكن ملف APK غير موجود أو انتهت صلاحيته.',502);
+      const fileResponse=await githubApi(`/repos/${cfg.repo}/actions/artifacts/${artifact.id}/zip`,cfg.token);
+      if(!fileResponse.ok||!fileResponse.body)return buildError('تعذر تنزيل ملف APK من خدمة البناء.',502);
+      return new Response(fileResponse.body,{headers:{
+        'Content-Type':'application/zip',
+        'Content-Disposition':'attachment; filename="android-apk-build.zip"',
+        'Cache-Control':'no-store',
+        'X-Content-Type-Options':'nosniff'
+      }});
+    }catch(error){return buildError('فشل الاتصال بخدمة بناء APK: '+error.message,502)}
+  }
+  return buildError('Not found',404);
+}
+
 async function onRequest({request,env,params}){
   const path=Array.isArray(params.path)?params.path.join('/'):params.path;
+  if(path==='build'||path.startsWith('build/')){
+    if(!['GET','POST'].includes(request.method))return json({message:'Method not allowed'},405);
+    if(env.ACCESS_KEY&&!sameKey(request.headers.get('x-access-key')||'',env.ACCESS_KEY))return json({message:'Access key required'},401);
+    return buildRequest(request,env,Array.isArray(params.path)?params.path:[]);
+  }
   if(!['runtimes','execute','status'].includes(path))return json({message:'Not found'},404);
   if(request.method!==(['runtimes','status'].includes(path)?'GET':'POST'))return json({message:'Method not allowed'},405);
   if(env.ACCESS_KEY&&!sameKey(request.headers.get('x-access-key')||'',env.ACCESS_KEY))return json({message:'Access key required'},401);

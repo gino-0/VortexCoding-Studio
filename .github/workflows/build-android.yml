@@ -1,0 +1,52 @@
+name: Android APK builder
+run-name: APK build ${{ inputs.build_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: Unique request identifier
+        required: true
+        type: string
+      project_json:
+        description: Generated web app and Android app settings
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Generate Android project
+        run: node .github/scripts/prepare-android.mjs
+        env:
+          PROJECT_JSON: ${{ inputs.project_json }}
+          BUILD_ID: ${{ inputs.build_id }}
+      - name: Build debug APK
+        run: gradle --no-daemon --stacktrace assembleDebug
+        working-directory: build-project
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ inputs.build_id }}
+          path: build-project/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
